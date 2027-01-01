@@ -23,7 +23,14 @@ const TENANT_CODE = "KRIRK"
 
 // รหัสผ่านตั้งต้นของบัญชีที่ seed สร้าง — ตั้งผ่าน env ได้ในสภาพแวดล้อมจริง
 // ทุกบัญชีถูกตั้ง mustChangePassword = true จึงต้องเปลี่ยนทันทีที่ล็อกอินครั้งแรก
-const SEED_PASSWORD = process.env.SEED_PASSWORD ?? "Esaraban@2569"
+const DEFAULT_SEED_PASSWORD = "Esaraban@2569"
+const SEED_PASSWORD = process.env.SEED_PASSWORD || DEFAULT_SEED_PASSWORD
+
+// SEED_PROFILE=production → สร้างเฉพาะบัญชีของคนจริง ไม่สร้างบัญชีสมมติ
+// บัญชีสมมติไม่มีเจ้าของมาเปลี่ยนรหัสผ่านตั้งต้น และ dean.eng มีชั้นความลับ 3
+// ไม่ตั้งค่า (dev · CI) → สร้างครบทุกบัญชี เพราะเทสต์อ้างถึงทุกคน
+const IS_PRODUCTION = process.env.SEED_PROFILE === "production"
+const PRODUCTION_USERNAMES = ["admin", "rattana.wong"]
 
 const ARGON2_OPTIONS = {
   algorithm: 2,
@@ -439,7 +446,11 @@ async function seedUsers(
   const passwordHash = await hash(SEED_PASSWORD, ARGON2_OPTIONS)
   const userIdByUsername = new Map<string, string>()
 
-  for (const seed of USERS) {
+  const users = IS_PRODUCTION
+    ? USERS.filter((seed) => PRODUCTION_USERNAMES.includes(seed.username))
+    : USERS
+
+  for (const seed of users) {
     const user = await prisma.user.upsert({
       where: { username: seed.username },
       update: {
@@ -593,7 +604,21 @@ async function seedSettings(tenantId: string) {
   return entries.length
 }
 
+/** กันพลาดก่อนแตะฐานข้อมูล — รหัสผ่านตั้งต้นอยู่ใน git จึงห้ามใช้กับฐานจริง */
+function assertSeedProfile() {
+  const host = new URL(process.env.DATABASE_URL ?? "").hostname
+
+  if (host.endsWith(".neon.tech") && !IS_PRODUCTION) {
+    throw new Error("กำลัง seed ลง Neon โดยไม่ได้ตั้ง SEED_PROFILE=production — หยุดไว้ก่อน")
+  }
+
+  if (IS_PRODUCTION && (SEED_PASSWORD === DEFAULT_SEED_PASSWORD || SEED_PASSWORD.length < 12)) {
+    throw new Error("SEED_PROFILE=production ต้องตั้ง SEED_PASSWORD เอง ยาวอย่างน้อย 12 ตัวอักษร")
+  }
+}
+
 async function main() {
+  assertSeedProfile()
   await assertThaiCollation()
   const installed = await assertSearchExtensions()
 
@@ -617,8 +642,10 @@ async function main() {
   console.log(`✔ หน่วยงาน: ${unitIdByCode.size} หน่วย (ออกเลขได้ ${issuingCount} หน่วย)`)
 
   const userCount = await seedUsers(tenant.id, unitIdByCode, roleIdByCode)
+  // ห้ามพิมพ์รหัสผ่านของฐานจริง — ข้อความนี้ไปค้างใน log ได้
+  const passwordNote = IS_PRODUCTION ? "ตาม SEED_PASSWORD" : `"${SEED_PASSWORD}"`
   console.log(
-    `✔ ผู้ใช้: ${userCount} บัญชี · รหัสผ่านตั้งต้น "${SEED_PASSWORD}" (ต้องเปลี่ยนตอนเข้าครั้งแรก)`,
+    `✔ ผู้ใช้: ${userCount} บัญชี · รหัสผ่านตั้งต้น ${passwordNote} (ต้องเปลี่ยนตอนเข้าครั้งแรก)`,
   )
 
   const documentTypeCount = await seedDocumentTypes(tenant.id)
