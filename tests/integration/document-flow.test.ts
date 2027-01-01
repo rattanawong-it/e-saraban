@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { PERMISSIONS, type GrantedPermissions } from "@/lib/authz"
 import { prisma } from "@/lib/db"
+import { getBuddhistYear } from "@/lib/thai/date"
 import type { ServiceContext } from "@/server/context"
 import {
   acknowledgeDocument,
@@ -281,7 +282,8 @@ describe("หนังสือรับ (spec §6.3 · A1)", () => {
     createdDocumentIds.push(registered.document.id)
 
     expect(registered.document.status).toBe("RECEIVED")
-    expect(registered.docNo).toBe("รับ 1/2569")
+    // ปีของเลขทะเบียนตามวันที่รันจริง — เคยเขียนตายตัว 2569 แล้วแดงเมื่อข้ามปี
+    expect(registered.docNo).toBe(`รับ 1/${getBuddhistYear()}`)
     expect(registered.status).toBe("RECEIVED")
 
     const forwarded = await circulateOrForward(registered.document.id)
