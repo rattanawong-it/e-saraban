@@ -179,10 +179,13 @@ export const DEFAULT_ROLES: readonly RoleSeed[] = [
     code: "SYSTEM_ADMIN",
     nameTh: "ผู้ดูแลระบบ",
     description:
-      "จัดการผู้ใช้ หน่วยงาน บทบาท และค่าระบบ · ไม่ได้รับสิทธิ์อ่านเอกสารโดยอัตโนมัติ เพื่อกันการสอดส่อง (spec §4.2)",
+      "จัดการผู้ใช้ หน่วยงาน บทบาท และค่าระบบ · เห็นหนังสือชั้นปกติของทุกหน่วยงาน แต่ไม่รวมเอกสารลับ (spec §4.2 · D21)",
     scopeLabel: "ทั้งองค์กร",
     permissions: {
       [PERMISSIONS.DOCUMENT_CREATE]: ANY,
+      // D21 — เห็นทุกหน่วยงาน · เอกสารชั้น 1–3 ยังต้องมี ACL รายบุคคลตาม can() ด่านที่ 5
+      [PERMISSIONS.DOCUMENT_READ]: "ORG",
+      [PERMISSIONS.ATTACHMENT_DOWNLOAD]: "ORG",
       [PERMISSIONS.REPORT_VIEW]: ANY,
       [PERMISSIONS.REPORT_EXPORT]: ANY,
       [PERMISSIONS.ORGUNIT_MANAGE]: ANY,

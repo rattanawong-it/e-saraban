@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { can, canOrFalse, type AuthzAclEntry, type AuthzResource } from "./can"
 import type { AuthzContext } from "./context"
+import { DEFAULT_ROLES } from "./matrix"
 import { PERMISSIONS, type GrantedPermissions } from "./permissions"
 
 // Definition of Done ของ P1 (spec §13): "unit test ของ can() ครอบทุก scope"
@@ -83,18 +84,35 @@ describe("can() — ด่านที่ 2 ROLE GRANT", () => {
     expect(can(ctx, PERMISSIONS.USER_MANAGE)).toEqual({ allowed: true, scope: "ORG" })
   })
 
-  it("SYSTEM_ADMIN ไม่ได้ document.read โดยอัตโนมัติ (spec §4.2 หมายเหตุความปลอดภัย)", () => {
-    // จำลองสิทธิ์ของ SYSTEM_ADMIN ตามตาราง §4.2 — ไม่มี document.read อยู่ในชุด
-    const ctx = makeCtx({
-      roleCodes: ["SYSTEM_ADMIN"],
-      permissions: grants(
-        [PERMISSIONS.USER_MANAGE, "ORG"],
-        [PERMISSIONS.ORGUNIT_MANAGE, "ORG"],
-        [PERMISSIONS.AUDIT_READ, "ORG"],
-      ),
+  describe("SYSTEM_ADMIN ตามชุดสิทธิ์ตั้งต้นจริง (spec §4.2 · D21)", () => {
+    const permissions = DEFAULT_ROLES.find((role) => role.code === "SYSTEM_ADMIN")!.permissions
+    // clearance สูงสุดโดยตั้งใจ — พิสูจน์ว่าด่าน ACL รายบุคคลกันเอกสารลับไว้ได้เอง
+    const ctx = makeCtx({ roleCodes: ["SYSTEM_ADMIN"], clearanceLevel: 3, permissions })
+    const otherUnitDoc = { createdById: "someone-else", ownerUnitId: "other-unit" }
+
+    it("อ่านหนังสือชั้นปกติและเปิดไฟล์แนบของหน่วยงานอื่นได้", () => {
+      expect(canOrFalse(ctx, PERMISSIONS.DOCUMENT_READ, makeDoc(otherUnitDoc))).toBe(true)
+      expect(canOrFalse(ctx, PERMISSIONS.ATTACHMENT_DOWNLOAD, makeDoc(otherUnitDoc))).toBe(true)
     })
 
-    expect(canOrFalse(ctx, PERMISSIONS.DOCUMENT_READ, makeDoc())).toBe(false)
+    it("⚠️ อ่านเอกสารลับไม่ได้ถ้าไม่มี ACL ระบุตัวบุคคล", () => {
+      const doc = makeDoc({ ...otherUnitDoc, confidentialityLevel: 1 })
+
+      expect(can(ctx, PERMISSIONS.DOCUMENT_READ, doc)).toEqual({
+        allowed: false,
+        reason: "NO_EXPLICIT_ACL",
+      })
+    })
+
+    it("อ่านอย่างเดียว — แก้ ลบ และออกเลขแทนหน่วยงานอื่นไม่ได้", () => {
+      for (const permission of [
+        PERMISSIONS.DOCUMENT_UPDATE,
+        PERMISSIONS.DOCUMENT_DELETE,
+        PERMISSIONS.DOCUMENT_NUMBER_ISSUE,
+      ]) {
+        expect(canOrFalse(ctx, permission, makeDoc(otherUnitDoc))).toBe(false)
+      }
+    })
   })
 })
 
