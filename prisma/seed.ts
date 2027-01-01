@@ -216,10 +216,14 @@ const UNIT_HEADS: Record<string, string> = {
 
 // ต้องเป็น ICU locale th-TH เท่านั้น — ตั้งได้ครั้งเดียวตอน initdb
 // ถ้า assert ตรงนี้พัง แปลว่า volume ถูกสร้างก่อนที่จะตั้งค่า ICU ใน docker-compose.yml
+//
+// PostgreSQL 17 เปลี่ยนชื่อคอลัมน์ daticulocale → datlocale · อ่านผ่าน to_jsonb เพื่อให้ใช้ได้
+// ทั้ง 16 (เครื่อง dev) และ 18 (CI · Neon) — อ้างชื่อคอลัมน์ตรง ๆ จะพังบนอีกรุ่นเสมอ
 async function assertThaiCollation() {
   const rows = await prisma.$queryRaw<Array<{ provider: string; locale: string | null }>>`
-    SELECT datlocprovider::text AS provider, daticulocale AS locale
-    FROM pg_database
+    SELECT datlocprovider::text AS provider,
+           COALESCE(to_jsonb(d)->>'datlocale', to_jsonb(d)->>'daticulocale') AS locale
+    FROM pg_database d
     WHERE datname = current_database()
   `
 

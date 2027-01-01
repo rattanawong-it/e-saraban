@@ -85,9 +85,9 @@ jobs:
 
     services:
       postgres:
-        # ต้องเป็นรุ่นเดียวกับ docker-compose.yml — ไม่งั้น CI ผ่านแต่ของจริงพัง
+        # ต้องเป็นเมเจอร์เดียวกับ Neon (production = 18) — ไม่งั้น CI ผ่านแต่ของจริงพัง
         # locale ICU th-TH ด้วย เพราะรายงานทะเบียนเรียงลำดับภาษาไทยตาม collation ของฐาน
-        image: postgres:16-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: esaraban
           POSTGRES_PASSWORD: esaraban_ci
@@ -140,7 +140,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: esaraban
           POSTGRES_PASSWORD: esaraban_ci
