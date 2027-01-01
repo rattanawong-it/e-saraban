@@ -12,6 +12,13 @@ const nextConfig: NextConfig = {
     "*": ["./storage/**"],
   },
 
+  // ฟอนต์ Sarabun ถูกอ่านด้วย readFile(path.join(process.cwd(), ...)) ตอนรัน
+  // ตัวไล่หาไฟล์ของ Next มองไม่เห็น path ที่ประกอบขึ้นตอนรันแบบนี้ บน Vercel ไฟล์จะ
+  // ไม่ติดไปกับ function → ลายน้ำ PDF และรายงาน PDF พังเฉพาะบนเครื่องจริง (local ผ่านเสมอ)
+  outputFileTracingIncludes: {
+    "/**": ["./src/lib/pdf/fonts/**"],
+  },
+
   experimental: {
     serverActions: {
       // spec §8.3 จำกัดไฟล์แนบ 50MB · ค่าปริยายของ Server Action คือ 1MB
