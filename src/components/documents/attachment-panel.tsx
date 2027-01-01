@@ -9,13 +9,70 @@ import { formatFileSize } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/field"
 import { Alert, Card, CardHeader, EmptyState } from "@/components/ui/primitives"
-import { deleteAttachmentAction, uploadAttachmentAction } from "@/server/actions/attachment.actions"
-import { IDLE_STATE } from "@/server/actions/types"
+import {
+  completeAttachmentUploadAction,
+  deleteAttachmentAction,
+  requestAttachmentUploadAction,
+  uploadAttachmentAction,
+} from "@/server/actions/attachment.actions"
+import { errorState, IDLE_STATE, type ActionState } from "@/server/actions/types"
 
 // แผงไฟล์แนบของหน้ารายละเอียด (spec §8.3)
 //
 // ไฟล์เปิดผ่าน /api/files/[id] เท่านั้น — ห้ามลิงก์ตรงถึงไฟล์บนดิสก์
 // เพราะทุกครั้งที่เปิดต้องผ่าน can() + ตรวจชั้นความลับ + เขียน audit
+
+/**
+ * ส่งไฟล์แนบ — เลือกทางเองตามที่ server ตอบ
+ *
+ *   mode "direct" (บน Vercel + R2): ขอ URL → PUT ไฟล์ตรงเข้า R2 → ให้ server ดึงไปตรวจและบันทึก
+ *     ตัวไฟล์ไม่ผ่าน function เลย จึงไม่ชนเพดาน 4.5MB ของ Vercel
+ *   mode "server" (เครื่อง dev เก็บบนดิสก์): ส่งทั้งฟอร์มผ่าน Server Action แบบเดิม
+ *
+ * ด่านจริงทุกด่านอยู่ฝั่ง server — ฟังก์ชันนี้แค่ขนไฟล์ ไม่ได้ตัดสินอะไร
+ */
+async function submitUpload(previous: ActionState, formData: FormData): Promise<ActionState> {
+  const file = formData.get("file")
+  const documentId = String(formData.get("documentId") ?? "")
+
+  // ไม่มีไฟล์ → ให้ action เดิมตอบข้อความ "กรุณาเลือกไฟล์" ตามปกติ
+  if (!(file instanceof File) || file.size === 0) return uploadAttachmentAction(previous, formData)
+
+  const prepared = await requestAttachmentUploadAction({
+    documentId,
+    fileName: file.name,
+    // เบราว์เซอร์ให้ "" กับไฟล์ที่ไม่รู้จัก — ส่งเป็น octet-stream ให้ server ตอบว่าไม่รองรับชนิดนี้
+    mimeType: file.type || "application/octet-stream",
+    sizeBytes: file.size,
+  })
+
+  if (prepared.status === "error") return errorState(prepared.message ?? DOCUMENTS.uploadFailed)
+  if (!prepared.data || prepared.data.mode === "server") {
+    return uploadAttachmentAction(previous, formData)
+  }
+
+  try {
+    const response = await fetch(prepared.data.uploadUrl, {
+      method: "PUT",
+      body: file,
+      // ต้องตรงกับที่เซ็นไว้ใน URL ไม่งั้น R2 ปฏิเสธ
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+    })
+
+    if (!response.ok) return errorState(DOCUMENTS.uploadFailed)
+  } catch {
+    return errorState(DOCUMENTS.uploadFailed)
+  }
+
+  const note = formData.get("note")
+
+  return completeAttachmentUploadAction({
+    documentId,
+    uploadId: prepared.data.uploadId,
+    fileName: file.name,
+    note: typeof note === "string" && note.trim() !== "" ? note : undefined,
+  })
+}
 
 export interface AttachmentItem {
   id: string
@@ -44,7 +101,7 @@ export function AttachmentPanel({
   /** เอกสารชั้นความลับ — เปิดดูได้ แต่ห้ามบันทึกลงเครื่อง (§8.3) */
   viewOnly?: boolean
 }) {
-  const [uploadState, uploadAction, uploading] = useActionState(uploadAttachmentAction, IDLE_STATE)
+  const [uploadState, uploadAction, uploading] = useActionState(submitUpload, IDLE_STATE)
   const [deleteState, deleteAction, deleting] = useActionState(deleteAttachmentAction, IDLE_STATE)
 
   const state = uploadState.status === "idle" ? deleteState : uploadState

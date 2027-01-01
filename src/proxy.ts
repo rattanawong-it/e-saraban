@@ -43,7 +43,9 @@ export function proxy(request: NextRequest) {
     // ส่งฟอร์มออกนอกโดเมนไม่ได้ — กันฟอร์มที่ถูกแทรกให้ยิงข้อมูลออกไปที่อื่น
     "form-action 'self'",
     "frame-ancestors 'none'",
-    "connect-src 'self'",
+    // เบราว์เซอร์ PUT ไฟล์แนบตรงเข้า R2 ผ่าน presigned URL (src/lib/storage/r2.ts)
+    // อนุญาตเฉพาะ origin ของ account เรา ไม่ใช่ *.r2.cloudflarestorage.com ทั้งหมด
+    `connect-src 'self'${r2UploadOrigin()}`,
     ...(isDev ? [] : ["upgrade-insecure-requests"]),
   ].join("; ")
 
@@ -72,6 +74,14 @@ export function proxy(request: NextRequest) {
   response.headers.set("Cross-Origin-Opener-Policy", "same-origin")
 
   return response
+}
+
+/** origin ของ R2 ที่ presigned URL ชี้ไป (path-style) · ว่างถ้าไม่ได้ใช้ R2 */
+function r2UploadOrigin(): string {
+  const accountId = process.env.R2_ACCOUNT_ID?.trim()
+  // ตรวจรูปแบบก่อนแปะลง header — ค่าแปลก ๆ ต้องไม่แทรก directive อื่นเข้ามาใน CSP ได้
+  if (!accountId || !/^[0-9a-f]{32}$/.test(accountId)) return ""
+  return ` https://${accountId}.r2.cloudflarestorage.com`
 }
 
 export const config = {

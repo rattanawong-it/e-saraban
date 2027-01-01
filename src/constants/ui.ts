@@ -409,6 +409,7 @@ export const DOCUMENTS = {
   detailActions: "ดำเนินการ",
   uploadFile: "แนบไฟล์",
   uploadHint: (maxMb: number) => `รองรับ PDF · Word · Excel · รูปภาพ ขนาดไม่เกิน ${maxMb} MB`,
+  uploadFailed: "อัปโหลดไฟล์ไม่สำเร็จ กรุณาตรวจการเชื่อมต่อแล้วลองใหม่",
   download: "เปิดไฟล์",
   viewOnly: "เปิดดูอย่างเดียว",
   /** §8.3 — ต้องบอกผู้ใช้ตรง ๆ ว่าไฟล์ที่เปิดมีชื่อตัวเองติดอยู่ทุกหน้า */

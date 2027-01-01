@@ -11,7 +11,13 @@ import { toAuthzResource } from "@/lib/documents/authz-resource"
 import { watermarkPdf } from "@/lib/pdf"
 import { isTerminal } from "@/lib/documents/state-machine"
 import { getSystemSettings } from "@/lib/settings"
-import { detectFileType, isMimeConsistent, storage } from "@/lib/storage"
+import {
+  detectFileType,
+  getDirectUploadStorage,
+  IncomingTooLargeError,
+  isMimeConsistent,
+  storage,
+} from "@/lib/storage"
 
 import type { ServiceContext } from "../context"
 import { assertPermission, ServiceError } from "./errors"
@@ -37,30 +43,10 @@ export interface UploadAttachmentInput {
 }
 
 export async function uploadAttachment(ctx: ServiceContext, input: UploadAttachmentInput) {
-  const document = await loadDocument(ctx, input.documentId)
-
-  assertPermission(ctx, PERMISSIONS.ATTACHMENT_UPLOAD, toAuthzResource(document))
-  assertClearance(ctx, document.confidentialityLevel)
-
-  if (isTerminal(document.status)) {
-    throw new ServiceError("เอกสารที่ปิดเรื่องหรือยกเลิกแล้วแนบไฟล์เพิ่มไม่ได้", "VALIDATION")
-  }
-
-  const settings = await getSystemSettings(ctx.tenantId)
-  const maxBytes = settings.file.maxSizeMb * 1024 * 1024
-
-  if (input.bytes.byteLength === 0) throw new ServiceError("ไฟล์ว่างเปล่า", "VALIDATION")
-
-  if (input.bytes.byteLength > maxBytes) {
-    throw new ServiceError(
-      `ไฟล์ใหญ่เกิน ${settings.file.maxSizeMb} MB (ปรับได้ที่ /admin/settings)`,
-      "VALIDATION",
-    )
-  }
-
-  if (!settings.file.allowedMimeTypes.includes(input.mimeType)) {
-    throw new ServiceError(`ไม่รองรับไฟล์ชนิด ${input.mimeType}`, "VALIDATION")
-  }
+  const { document } = await assertUploadAllowed(ctx, input.documentId, {
+    sizeBytes: input.bytes.byteLength,
+    mimeType: input.mimeType,
+  })
 
   // §8.4 — ตรวจจากเนื้อไฟล์จริง เพราะนามสกุลกับ Content-Type ปลอมได้ทั้งคู่
   const detected = detectFileType(input.bytes)
@@ -158,6 +144,106 @@ export async function uploadAttachment(ctx: ServiceContext, input: UploadAttachm
     // ไฟล์ที่เขียนไปแล้วต้องไม่ค้างอยู่บนดิสก์โดยไม่มีแถวในฐานข้อมูลอ้างถึง
     await storage.delete(storageKey).catch(() => undefined)
     throw error
+  }
+}
+
+// ---------------------------------------------------------------------------
+// อัปโหลดตรงจากเบราว์เซอร์เข้า R2 (Vercel รับ request body ได้แค่ 4.5MB แต่ §8.3 ให้ถึง 50MB)
+//
+//   1. prepareDirectUpload  — ตรวจสิทธิ์/ขนาด/ชนิด *ก่อน* ออก presigned URL
+//   2. เบราว์เซอร์ PUT ไฟล์ตรงเข้า incoming/<userId>/<documentId>/<uploadId>
+//   3. completeDirectUpload — ดึงไฟล์จาก R2 มาเข้า uploadAttachment() ตัวเดิมทั้งเส้น
+//      (ตรวจซ้ำทุกด่าน + magic bytes + เข้ารหัส + audit) แล้วลบที่พักทิ้งเสมอ
+//
+// ⚠️ ระหว่างข้อ 2–3 ไฟล์ของเอกสารลับยังเป็น plaintext อยู่ใน bucket (private) ไม่กี่วินาที
+// ถ้าขั้น 3 ไม่เคยถูกเรียก (ผู้ใช้ปิดแท็บ) lifecycle rule ของ bucket ต้องลบ incoming/ ทิ้งใน 1 วัน
+// ---------------------------------------------------------------------------
+
+export interface PrepareDirectUploadInput {
+  documentId: string
+  fileName: string
+  mimeType: string
+  sizeBytes: number
+}
+
+export type PrepareDirectUploadResult =
+  { mode: "server" } | { mode: "direct"; uploadId: string; uploadUrl: string }
+
+export async function prepareDirectUpload(
+  ctx: ServiceContext,
+  input: PrepareDirectUploadInput,
+): Promise<PrepareDirectUploadResult> {
+  const direct = getDirectUploadStorage()
+
+  // เครื่อง dev เก็บไฟล์บนดิสก์ — ให้ UI ส่งผ่าน Server Action แบบเดิม (ไม่มีเพดาน 4.5MB)
+  if (!direct) return { mode: "server" }
+
+  // ด่านเดียวกับตอนบันทึกจริง — ปฏิเสธตั้งแต่ตรงนี้ ผู้ใช้จะได้ไม่ต้องรออัปไฟล์ 50MB ก่อนรู้ว่าไม่มีสิทธิ์
+  await assertUploadAllowed(ctx, input.documentId, {
+    sizeBytes: input.sizeBytes,
+    mimeType: input.mimeType,
+  })
+
+  const uploadId = randomUUID()
+  const uploadUrl = await direct.createIncomingUploadUrl(
+    direct.incomingKey(ctx.userId, input.documentId, uploadId),
+    { contentType: input.mimeType, contentLength: input.sizeBytes },
+  )
+
+  return { mode: "direct", uploadId, uploadUrl }
+}
+
+export interface CompleteDirectUploadInput {
+  documentId: string
+  uploadId: string
+  fileName: string
+  note?: string | null
+}
+
+export async function completeDirectUpload(ctx: ServiceContext, input: CompleteDirectUploadInput) {
+  const direct = getDirectUploadStorage()
+  if (!direct) throw new ServiceError("ระบบนี้ไม่ได้เปิดการอัปโหลดตรง", "VALIDATION")
+
+  if (!UUID.test(input.uploadId) || !UUID.test(input.documentId)) {
+    throw new ServiceError("รหัสการอัปโหลดไม่ถูกต้อง", "VALIDATION")
+  }
+
+  // ประกอบ key เองจาก ctx.userId — ไม่รับจาก client จึงหยิบไฟล์ที่คนอื่นอัปไว้ไม่ได้
+  const key = direct.incomingKey(ctx.userId, input.documentId, input.uploadId)
+
+  try {
+    const settings = await getSystemSettings(ctx.tenantId)
+
+    const incoming = await direct
+      .readIncoming(key, settings.file.maxSizeMb * 1024 * 1024)
+      .catch((error: unknown) => {
+        if (error instanceof IncomingTooLargeError) {
+          throw new ServiceError(
+            `ไฟล์ใหญ่เกิน ${settings.file.maxSizeMb} MB (ปรับได้ที่ /admin/settings)`,
+            "VALIDATION",
+          )
+        }
+        throw error
+      })
+
+    if (!incoming) {
+      throw new ServiceError(
+        "ไม่พบไฟล์ที่อัปโหลด — อาจหมดเวลา กรุณาเลือกไฟล์แล้วแนบใหม่",
+        "VALIDATION",
+      )
+    }
+
+    // mime มาจากที่ถูกเซ็นไว้ใน URL ไม่ใช่จาก client รอบสอง · uploadAttachment ตรวจทุกด่านซ้ำ
+    return await uploadAttachment(ctx, {
+      documentId: input.documentId,
+      fileName: input.fileName,
+      mimeType: incoming.contentType,
+      bytes: incoming.bytes,
+      note: input.note ?? null,
+    })
+  } finally {
+    // ลบที่พักทุกกรณี ทั้งสำเร็จและถูกปฏิเสธ — plaintext ของเอกสารลับต้องไม่ค้างใน bucket
+    await direct.deleteIncoming(key).catch(() => undefined)
   }
 }
 
@@ -515,6 +601,47 @@ async function loadDocument(ctx: ServiceContext, documentId: string) {
   if (!document) throw new ServiceError("ไม่พบเอกสารที่ระบุ", "NOT_FOUND")
 
   return document
+}
+
+const UUID = /^[0-9a-fA-F-]{36}$/
+
+/**
+ * ด่านก่อนรับไฟล์ — ใช้ทั้งตอนขอ presigned URL และตอนบันทึกจริง
+ * (ตอนบันทึกจริงตรวจซ้ำเสมอ เพราะสิทธิ์หรือสถานะเอกสารอาจเปลี่ยนระหว่างที่ไฟล์กำลังอัป)
+ */
+async function assertUploadAllowed(
+  ctx: ServiceContext,
+  documentId: string,
+  file: { sizeBytes: number; mimeType: string },
+) {
+  const document = await loadDocument(ctx, documentId)
+
+  assertPermission(ctx, PERMISSIONS.ATTACHMENT_UPLOAD, toAuthzResource(document))
+  assertClearance(ctx, document.confidentialityLevel)
+
+  if (isTerminal(document.status)) {
+    throw new ServiceError("เอกสารที่ปิดเรื่องหรือยกเลิกแล้วแนบไฟล์เพิ่มไม่ได้", "VALIDATION")
+  }
+
+  const settings = await getSystemSettings(ctx.tenantId)
+  const maxBytes = settings.file.maxSizeMb * 1024 * 1024
+
+  if (!Number.isInteger(file.sizeBytes) || file.sizeBytes <= 0) {
+    throw new ServiceError("ไฟล์ว่างเปล่า", "VALIDATION")
+  }
+
+  if (file.sizeBytes > maxBytes) {
+    throw new ServiceError(
+      `ไฟล์ใหญ่เกิน ${settings.file.maxSizeMb} MB (ปรับได้ที่ /admin/settings)`,
+      "VALIDATION",
+    )
+  }
+
+  if (!settings.file.allowedMimeTypes.includes(file.mimeType)) {
+    throw new ServiceError(`ไม่รองรับไฟล์ชนิด ${file.mimeType}`, "VALIDATION")
+  }
+
+  return { document, settings }
 }
 
 function assertClearance(ctx: ServiceContext, confidentialityLevel: number) {

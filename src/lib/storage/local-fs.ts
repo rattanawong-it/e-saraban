@@ -68,6 +68,3 @@ export class LocalFsStorage implements StorageAdapter {
     return path.join(this.root, key.slice(0, 2), key)
   }
 }
-
-/** ตัวที่ทั้งระบบใช้ร่วมกัน — เปลี่ยนเป็น S3 วันหลังแก้ที่บรรทัดนี้บรรทัดเดียว */
-export const storage: StorageAdapter = new LocalFsStorage()

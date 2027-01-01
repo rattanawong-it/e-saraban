@@ -82,6 +82,37 @@ test("เอกสารที่ออกเลขแล้วแก้ไข�
   await expect(page.locator("[data-slot='alert']").first()).toBeVisible()
 })
 
+// ฟอร์มแนบไฟล์ถูกเปลี่ยนให้ถาม server ก่อนว่าจะส่งทางไหน (ตรงเข้า R2 หรือผ่าน Server Action)
+// ชุด e2e รันบนดิสก์ จึงเดินเส้นทาง "server" — เทสต์นี้คุมว่าการถามก่อนไม่ทำให้เส้นทางเดิมพัง
+// ส่วนเส้นทางตรงเข้า R2 คุมด้วย tests/integration/direct-upload.test.ts
+test("แนบไฟล์ PDF บนหน้ารายละเอียดได้ และไฟล์ขึ้นในรายการ", async ({ page }) => {
+  const subject = `${E2E_PREFIX} แนบไฟล์ ${Date.now()}`
+
+  await page.goto("/documents/new")
+  await page.getByLabel("ชื่อเรื่อง").fill(subject)
+
+  const typeSelect = page.getByLabel("ประเภทหนังสือ")
+  const firstType = await typeSelect.locator("option").nth(1).getAttribute("value")
+  await typeSelect.selectOption(firstType ?? "")
+
+  await page.getByRole("button", { name: "บันทึกร่าง" }).click()
+  await page.waitForURL(/\/documents\/[0-9a-f-]+$/, { timeout: 30_000 })
+
+  await page.locator("input[type='file'][name='file']").setInputFiles({
+    name: "หนังสือแนบ.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n", "latin1"),
+  })
+  await page.getByRole("button", { name: "แนบไฟล์" }).click()
+
+  await expect(page.locator("[data-slot='alert']").filter({ hasText: "แนบไฟล์" })).toContainText(
+    "หนังสือแนบ.pdf",
+    { timeout: 20_000 },
+  )
+  await expect(page.getByText("หนังสือแนบ.pdf").last()).toBeVisible()
+  await expect(page.getByText("ยังไม่มีไฟล์แนบ")).toHaveCount(0)
+})
+
 /**
  * กดปุ่มดำเนินการหนึ่งอย่างจนจบ
  *

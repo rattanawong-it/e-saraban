@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { config, proxy } from "./proxy"
 
@@ -90,5 +90,35 @@ describe("ขอบเขตที่ proxy ทำงาน", () => {
     const missing = config.matcher[0]?.missing ?? []
 
     expect(missing.map((rule) => rule.key)).toContain("next-router-prefetch")
+  })
+})
+
+describe("CSP connect-src ของการอัปโหลดตรงเข้า R2", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it("ไม่ได้ตั้ง R2 → connect-src เหลือแค่ 'self'", () => {
+    vi.stubEnv("R2_ACCOUNT_ID", "")
+
+    expect(directive(csp(), "connect-src")).toBe("connect-src 'self'")
+  })
+
+  it("ตั้ง R2 → อนุญาตเฉพาะ origin ของ account เรา ไม่ใช่ wildcard", () => {
+    vi.stubEnv("R2_ACCOUNT_ID", "0123456789abcdef0123456789abcdef")
+
+    const value = directive(csp(), "connect-src")
+    expect(value).toBe(
+      "connect-src 'self' https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+    )
+    expect(value).not.toContain("*")
+  })
+
+  // ค่าจาก env ถูกแปะลง header ตรง ๆ — ถ้าไม่ตรวจรูปแบบ ค่าที่มี ";" จะแทรก directive ใหม่เข้ามาได้
+  it("account id ผิดรูปแบบ → ไม่แปะอะไรลง CSP เลย", () => {
+    vi.stubEnv("R2_ACCOUNT_ID", "evil.com; script-src *")
+
+    expect(directive(csp(), "connect-src")).toBe("connect-src 'self'")
+    expect(csp()).not.toContain("evil.com")
   })
 })

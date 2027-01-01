@@ -8,7 +8,7 @@ import type { Readable } from "node:stream"
 //   - ตัว adapter รับ-ส่ง byte ดิบอย่างเดียว ไม่รู้จักกุญแจและไม่รู้ว่าไฟล์เข้ารหัสไว้หรือไม่
 //     การเข้ารหัส/ถอดรหัส envelope เป็นหน้าที่ของ src/lib/crypto/ ไม่ใช่ที่นี่
 //
-// ตัวที่ implement จริงคือ LocalFsStorage ในโฟลเดอร์เดียวกัน
+// ตัวที่ implement จริง: LocalFsStorage (dev) · R2Storage (Vercel) — เลือกที่ storage.ts
 
 /** คีย์ของอ็อบเจกต์ในที่เก็บ — UUID ไม่ใช่ชื่อไฟล์ที่ผู้ใช้อัปโหลด */
 export type StorageKey = string
