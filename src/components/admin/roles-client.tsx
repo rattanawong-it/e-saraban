@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Checkbox, Select } from "@/components/ui/field"
 import { Alert, Badge, Card, CardHeader } from "@/components/ui/primitives"
+import { submitKeepingValues } from "@/components/ui/submit-keeping-values"
 import { updateRolePermissionsAction } from "@/server/actions/admin.actions"
 import { IDLE_STATE } from "@/server/actions/types"
 
@@ -100,7 +101,7 @@ function PermissionMatrix({
     <Card className="overflow-hidden">
       <CardHeader title={role.nameTh} description={role.description ?? undefined} />
 
-      <form action={formAction}>
+      <form action={formAction} onSubmit={submitKeepingValues(formAction)}>
         <input type="hidden" name="roleId" value={role.id} />
 
         <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface-sunken px-5 py-3">

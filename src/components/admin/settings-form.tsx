@@ -8,6 +8,7 @@ import { YEAR_MODE_LABELS, YEAR_MODES, type SystemSettings } from "@/lib/setting
 import { Button } from "@/components/ui/button"
 import { Checkbox, Label, Select, TextInput } from "@/components/ui/field"
 import { Alert, Card, CardHeader } from "@/components/ui/primitives"
+import { submitKeepingValues } from "@/components/ui/submit-keeping-values"
 import { updateSettingsAction } from "@/server/actions/admin.actions"
 import { IDLE_STATE } from "@/server/actions/types"
 
@@ -32,7 +33,11 @@ export function SettingsForm({ settings }: { settings: SystemSettings }) {
   const [state, formAction, pending] = useActionState(updateSettingsAction, IDLE_STATE)
 
   return (
-    <form action={formAction} className="flex max-w-4xl flex-col gap-4">
+    <form
+      action={formAction}
+      onSubmit={submitKeepingValues(formAction)}
+      className="flex max-w-4xl flex-col gap-4"
+    >
       {state.status === "error" ? <Alert tone="danger" title={state.message} /> : null}
       {state.status === "success" ? <Alert tone="success" title={state.message} /> : null}
 
@@ -47,7 +52,13 @@ export function SettingsForm({ settings }: { settings: SystemSettings }) {
               <p className="text-micro leading-relaxed text-text-subtle">{SETTINGS.yearModeHint}</p>
             </div>
             <div className="w-64">
-              <Select id="yearMode" name="yearMode" defaultValue={settings.numbering.yearMode}>
+              {/* key — ให้ปุ่มยกเลิกย้อนไปค่าที่บันทึกล่าสุด ไม่ใช่ค่าตอนเปิดหน้า */}
+              <Select
+                key={settings.numbering.yearMode}
+                id="yearMode"
+                name="yearMode"
+                defaultValue={settings.numbering.yearMode}
+              >
                 {YEAR_MODES.map((mode) => (
                   <option key={mode} value={mode}>
                     {YEAR_MODE_LABELS[mode]}
