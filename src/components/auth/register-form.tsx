@@ -9,10 +9,7 @@ import {
   Building2,
   CheckCircle2,
   ChevronDown,
-  Eye,
-  EyeOff,
   Loader2,
-  Lock,
   Mail,
   User,
   X,
@@ -29,6 +26,7 @@ import {
   SelectControl,
   Textarea,
 } from "@/components/ui/field"
+import { PasswordInput } from "@/components/ui/password-input"
 import { Alert } from "@/components/ui/primitives"
 import { AuthHeading } from "@/components/auth/auth-shell"
 import { registerAction } from "@/server/actions/auth.actions"
@@ -62,7 +60,6 @@ export function RegisterForm({
   // React 19 ล้าง uncontrolled form ให้เองหลัง action ทำงานเสร็จ — เก็บสิ่งที่ผู้ใช้พิมพ์ไว้ก่อน
   // เพื่อเติมกลับเมื่อ server ปฏิเสธ (เช่นชื่อผู้ใช้ซ้ำ) จะได้ไม่ต้องกรอกใหม่ทั้งใบ
   const snapshotRef = useRef<FormData | null>(null)
-  const [showPassword, setShowPassword] = useState(false)
   const [mismatch, setMismatch] = useState(false)
 
   // null = ยังไม่ hydrate — ปุ่มยังกดได้ เพื่อให้ฟอร์มส่งได้แม้ JavaScript ยังโหลดไม่เสร็จ
@@ -225,45 +222,29 @@ export function RegisterForm({
 
         <div>
           <Label htmlFor="password">{REGISTER.password}</Label>
-          <InputShell invalid={Boolean(state.fieldErrors?.password)}>
-            <Lock className="size-[17px] shrink-0 text-text-subtle" aria-hidden />
-            <Input
-              id="password"
-              name="password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              placeholder={REGISTER.passwordPlaceholder(passwordMinLength)}
-              required
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((value) => !value)}
-              className="flex cursor-pointer text-text-subtle hover:text-text-medium"
-              aria-label={showPassword ? REGISTER.hidePassword : REGISTER.showPassword}
-            >
-              {showPassword ? (
-                <EyeOff className="size-[18px]" aria-hidden />
-              ) : (
-                <Eye className="size-[18px]" aria-hidden />
-              )}
-            </button>
-          </InputShell>
+          <PasswordInput
+            id="password"
+            name="password"
+            label={REGISTER.password}
+            invalid={Boolean(state.fieldErrors?.password)}
+            autoComplete="new-password"
+            placeholder={REGISTER.passwordPlaceholder(passwordMinLength)}
+            required
+          />
           <FieldError messages={state.fieldErrors?.password} />
         </div>
 
         <div>
           <Label htmlFor="confirmPassword">{REGISTER.confirmPassword}</Label>
-          <InputShell invalid={mismatch || Boolean(state.fieldErrors?.confirmPassword)}>
-            <Lock className="size-[17px] shrink-0 text-text-subtle" aria-hidden />
-            <Input
-              id="confirmPassword"
-              name="confirmPassword"
-              type="password"
-              autoComplete="new-password"
-              placeholder={REGISTER.confirmPasswordPlaceholder}
-              required
-            />
-          </InputShell>
+          <PasswordInput
+            id="confirmPassword"
+            name="confirmPassword"
+            label={REGISTER.confirmPassword}
+            invalid={mismatch || Boolean(state.fieldErrors?.confirmPassword)}
+            autoComplete="new-password"
+            placeholder={REGISTER.confirmPasswordPlaceholder}
+            required
+          />
           {mismatch ? (
             <p
               className="mt-1.5 flex items-center gap-1.5 text-micro text-danger-text"

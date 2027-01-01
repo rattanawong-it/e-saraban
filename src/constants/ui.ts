@@ -101,8 +101,6 @@ export const LOGIN = {
   noAccount: "ยังไม่มีบัญชีผู้ใช้งาน?",
   registerLink: "ลงทะเบียนใช้งาน",
   contactAdmin: "หรือติดต่อผู้ดูแลระบบหน่วยงานของคุณ",
-  showPassword: "แสดงรหัสผ่าน",
-  hidePassword: "ซ่อนรหัสผ่าน",
   google: "เข้าสู่ระบบด้วย Google",
   divider: "หรือ",
 } as const
@@ -170,8 +168,6 @@ export const REGISTER = {
   confirmPassword: "ยืนยันรหัสผ่าน",
   confirmPasswordPlaceholder: "กรอกรหัสผ่านอีกครั้ง",
   passwordMismatch: "รหัสผ่านไม่ตรงกัน",
-  showPassword: "แสดงรหัสผ่าน",
-  hidePassword: "ซ่อนรหัสผ่าน",
   note: "หมายเหตุถึงผู้ดูแลระบบ",
   notePlaceholder: "ระบุเหตุผลหรือข้อมูลเพิ่มเติม (ถ้ามี)",
   submit: "ส่งคำขอลงทะเบียน",
@@ -187,6 +183,12 @@ export const REGISTER = {
     "เมื่ออนุมัติแล้ว คุณจะเข้าสู่ระบบด้วยชื่อผู้ใช้ข้างบนกับรหัสผ่านที่ตั้งไว้ได้ทันที",
   successUsernameLabel: "ชื่อผู้ใช้สำหรับเข้าสู่ระบบ",
   successUsernameHint: "จดไว้ก่อนปิดหน้านี้ — ระบบสร้างให้จากอีเมลของคุณ",
+} as const
+
+/** ปุ่มเปิด/ปิดการแสดงรหัส — ต่อท้ายด้วยชื่อช่อง เช่น "แสดงรหัสผ่านใหม่" */
+export const PASSWORD_INPUT = {
+  show: (label: string) => `แสดง${label}`,
+  hide: (label: string) => `ซ่อน${label}`,
 } as const
 
 export const CHANGE_PASSWORD = {

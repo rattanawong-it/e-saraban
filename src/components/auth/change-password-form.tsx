@@ -5,7 +5,8 @@ import { Check, Loader2 } from "lucide-react"
 
 import { CHANGE_PASSWORD } from "@/constants"
 import { Button } from "@/components/ui/button"
-import { Field, TextInput } from "@/components/ui/field"
+import { Field } from "@/components/ui/field"
+import { PasswordInput } from "@/components/ui/password-input"
 import { Alert } from "@/components/ui/primitives"
 import { changePasswordAction } from "@/server/actions/auth.actions"
 import { IDLE_STATE } from "@/server/actions/types"
@@ -25,10 +26,11 @@ export function ChangePasswordForm({ minLength }: { minLength: number }) {
           htmlFor="currentPassword"
           errors={state.fieldErrors?.currentPassword}
         >
-          <TextInput
+          <PasswordInput
             id="currentPassword"
             name="currentPassword"
-            type="password"
+            label={CHANGE_PASSWORD.currentPassword}
+            invalid={Boolean(state.fieldErrors?.currentPassword)}
             autoComplete="current-password"
             required
             autoFocus
@@ -40,10 +42,11 @@ export function ChangePasswordForm({ minLength }: { minLength: number }) {
           htmlFor="newPassword"
           errors={state.fieldErrors?.newPassword}
         >
-          <TextInput
+          <PasswordInput
             id="newPassword"
             name="newPassword"
-            type="password"
+            label={CHANGE_PASSWORD.newPassword}
+            invalid={Boolean(state.fieldErrors?.newPassword)}
             autoComplete="new-password"
             required
           />
@@ -54,10 +57,11 @@ export function ChangePasswordForm({ minLength }: { minLength: number }) {
           htmlFor="confirmPassword"
           errors={state.fieldErrors?.confirmPassword}
         >
-          <TextInput
+          <PasswordInput
             id="confirmPassword"
             name="confirmPassword"
-            type="password"
+            label={CHANGE_PASSWORD.confirmPassword}
+            invalid={Boolean(state.fieldErrors?.confirmPassword)}
             autoComplete="new-password"
             required
           />

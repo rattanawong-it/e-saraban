@@ -1,13 +1,14 @@
 "use client"
 
-import { useActionState, useState } from "react"
+import { useActionState } from "react"
 import Link from "next/link"
-import { Eye, EyeOff, Loader2, LogIn, Lock, User } from "lucide-react"
+import { Loader2, LogIn, User } from "lucide-react"
 
 import { LOGIN } from "@/constants"
 import { AuthDivider, GoogleSignInButton } from "@/components/auth/google-button"
 import { Button } from "@/components/ui/button"
 import { Checkbox, FieldError, Input, InputShell, Label } from "@/components/ui/field"
+import { PasswordInput } from "@/components/ui/password-input"
 import { Alert } from "@/components/ui/primitives"
 import { loginAction } from "@/server/actions/auth.actions"
 import { IDLE_STATE } from "@/server/actions/types"
@@ -29,7 +30,6 @@ export function LoginForm({
   externalError?: string
 }) {
   const [state, formAction, pending] = useActionState(loginAction, IDLE_STATE)
-  const [showPassword, setShowPassword] = useState(false)
 
   // ข้อความจาก URL แสดงเฉพาะตอนที่ยังไม่ได้ลองล็อกอินด้วยรหัสผ่านในหน้านี้
   // ไม่งั้นผู้ใช้ที่กรอกรหัสผิดจะเห็นสองกล่องพร้อมกันแล้วไม่รู้ว่าอันไหนคือของรอบนี้
@@ -75,29 +75,15 @@ export function LoginForm({
               {LOGIN.forgot}
             </Link>
           </div>
-          <InputShell invalid={Boolean(state.fieldErrors?.password)}>
-            <Lock className="size-[17px] shrink-0 text-text-subtle" aria-hidden />
-            <Input
-              id="password"
-              name="password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
-              placeholder={LOGIN.passwordPlaceholder}
-              required
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((value) => !value)}
-              className="flex cursor-pointer text-text-subtle hover:text-text-medium"
-              aria-label={showPassword ? LOGIN.hidePassword : LOGIN.showPassword}
-            >
-              {showPassword ? (
-                <EyeOff className="size-[18px]" aria-hidden />
-              ) : (
-                <Eye className="size-[18px]" aria-hidden />
-              )}
-            </button>
-          </InputShell>
+          <PasswordInput
+            id="password"
+            name="password"
+            label={LOGIN.password}
+            invalid={Boolean(state.fieldErrors?.password)}
+            autoComplete="current-password"
+            placeholder={LOGIN.passwordPlaceholder}
+            required
+          />
           <FieldError messages={state.fieldErrors?.password} />
         </div>
 
