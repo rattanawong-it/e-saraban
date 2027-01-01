@@ -910,3 +910,20 @@ model ConfidentialRegistrar {
   @@index([orgUnitId])
   @@map("confidential_registrars")
 }
+
+/// ตัวนับ rate limit ต่อ IP ของหน้าที่ไม่ต้องล็อกอิน (spec §8.4 · ชั้นที่ 2 ของการกัน brute force)
+///
+/// ทำไมอยู่ในฐานข้อมูล ไม่ใช่ memory: บน Vercel แต่ละคำขออาจไปตก instance คนละตัว
+/// ตัวนับใน memory จึงเห็นแค่เศษเสี้ยวของคำขอทั้งหมด — ยิงรหัสผ่านได้ไม่จำกัดในทางปฏิบัติ
+///
+/// หน้าต่างแบบคงที่ (fixed window) นับจากคำขอแรก — นับและตัดสินในคำสั่ง upsert เดียว
+/// (src/lib/auth/ip-rate-limit.ts) จึงไม่มีช่องให้สองคำขอพร้อมกันหลุดด่าน
+model RateLimit {
+  /// เช่น `login:203.0.113.5` · `google:203.0.113.5`
+  key         String   @id
+  windowStart DateTime @db.Timestamptz(3)
+  hits        Int
+
+  @@index([windowStart])
+  @@map("rate_limits")
+}

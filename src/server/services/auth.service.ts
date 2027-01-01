@@ -47,7 +47,7 @@ export async function login(input: LoginInput): Promise<LoginResult> {
   const { ip, userAgent } = await getRequestMeta()
 
   // ── ชั้นที่ 1: rate limit ต่อ IP ────────────────────────────────────────
-  const limit = checkRateLimit(`login:${ip ?? "unknown"}`, LOGIN_IP_LIMIT, LOGIN_IP_WINDOW_MS)
+  const limit = await checkRateLimit(`login:${ip ?? "unknown"}`, LOGIN_IP_LIMIT, LOGIN_IP_WINDOW_MS)
   if (!limit.allowed) {
     throw new ServiceError("พยายามเข้าสู่ระบบถี่เกินไป กรุณารอสักครู่แล้วลองใหม่", "RATE_LIMIT")
   }
@@ -178,7 +178,7 @@ export async function login(input: LoginInput): Promise<LoginResult> {
     absoluteHours: settings.session.absoluteHours,
   })
 
-  resetRateLimit(`login:${ip ?? "unknown"}`)
+  await resetRateLimit(`login:${ip ?? "unknown"}`)
 
   await writeAuditStandalone({
     tenantId: user.tenantId,
@@ -346,7 +346,7 @@ async function reserveUsername(email: string): Promise<string> {
 export async function submitRegistration(input: RegisterInput): Promise<RegistrationSummary> {
   const { ip, userAgent } = await getRequestMeta()
 
-  assertPublicFormRate("register", ip, "ส่งคำขอสมัครถี่เกินไป กรุณารอสักครู่แล้วลองใหม่")
+  await assertPublicFormRate("register", ip, "ส่งคำขอสมัครถี่เกินไป กรุณารอสักครู่แล้วลองใหม่")
 
   const orgUnit = await prisma.orgUnit.findFirst({
     where: { id: input.orgUnitId, isActive: true },
@@ -430,7 +430,7 @@ export async function submitRegistration(input: RegisterInput): Promise<Registra
 export async function requestPasswordReset(email: string): Promise<void> {
   const { ip, userAgent } = await getRequestMeta()
 
-  assertPublicFormRate("reset", ip, "ขอรีเซ็ตรหัสผ่านถี่เกินไป กรุณารอสักครู่แล้วลองใหม่")
+  await assertPublicFormRate("reset", ip, "ขอรีเซ็ตรหัสผ่านถี่เกินไป กรุณารอสักครู่แล้วลองใหม่")
   const user = await prisma.user.findFirst({ where: { email, deletedAt: null } })
 
   const expiresAt = new Date(Date.now() + 30 * 60 * 1000)
@@ -517,8 +517,8 @@ async function getDefaultTenantSettings() {
 }
 
 /** ด่านกันการยิงซ้ำของหน้าที่ไม่ต้องล็อกอิน (spec §8.4) */
-function assertPublicFormRate(scope: string, ip: string | null, message: string) {
-  const limit = checkRateLimit(
+async function assertPublicFormRate(scope: string, ip: string | null, message: string) {
+  const limit = await checkRateLimit(
     `${scope}:${ip ?? "unknown"}`,
     PUBLIC_FORM_LIMIT,
     PUBLIC_FORM_WINDOW_MS,
@@ -563,7 +563,7 @@ export async function loginWithGoogle(
 ): Promise<GoogleLoginResult> {
   const { ip, userAgent } = await getRequestMeta()
 
-  assertPublicFormRate("google", ip, "พยายามเข้าสู่ระบบถี่เกินไป กรุณารอสักครู่แล้วลองใหม่")
+  await assertPublicFormRate("google", ip, "พยายามเข้าสู่ระบบถี่เกินไป กรุณารอสักครู่แล้วลองใหม่")
 
   // ── ชั้นที่ 1: อีเมลต้องยืนยันแล้ว ──────────────────────────────────────
   if (!profile.emailVerified || !profile.email) {
@@ -676,7 +676,7 @@ export async function loginWithGoogle(
     authMethod: "GOOGLE",
   })
 
-  resetRateLimit(`google:${ip ?? "unknown"}`)
+  await resetRateLimit(`google:${ip ?? "unknown"}`)
 
   await writeAuditStandalone({
     tenantId: user.tenantId,

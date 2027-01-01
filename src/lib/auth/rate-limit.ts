@@ -4,13 +4,12 @@ import "server-only"
 //
 // สองชั้นที่ทำงานคนละหน้าที่:
 //   1. **ต่อบัญชี** — failedLoginCount ในตาราง User + lockedUntil แบบ exponential backoff
-//      (อยู่ในฐานข้อมูล จึงอยู่ข้ามการรีสตาร์ทและข้าม instance)
-//   2. **ต่อ IP** — sliding window ในหน่วยความจำของ process
+//      (computeLockUntil ข้างล่าง)
+//   2. **ต่อ IP** — ตัวนับในตาราง rate_limits (ip-rate-limit.ts)
 //      กันคนยิงสุ่ม username รัว ๆ ซึ่งชั้นที่ 1 จับไม่ได้เพราะแต่ละบัญชีผิดแค่ครั้งเดียว
 //
-// ⚠️ ข้อจำกัดที่ต้องรู้: ชั้นที่ 2 เก็บใน memory ของ process เดียว
-// ถ้าวันหลัง scale เป็นหลาย instance ต้องย้ายไป Redis — โครงสร้าง interface
-// ตรงนี้ออกแบบให้เปลี่ยนตัวเก็บได้โดยไม่ต้องแก้ผู้เรียก
+// ไฟล์นี้เก็บเฉพาะค่าคงที่และฟังก์ชันที่ไม่แตะฐานข้อมูล — unit test จึงรันได้โดยไม่ต้องมี Postgres
+// (เดิมชั้นที่ 2 เก็บใน Map ของ process · ย้ายไปฐานข้อมูลตอนขึ้น Vercel 1 ม.ค. 2570)
 
 export interface RateLimitResult {
   allowed: boolean
@@ -18,58 +17,6 @@ export interface RateLimitResult {
   remaining: number
   /** เวลาที่หน้าต่างจะรีเซ็ต */
   resetAt: Date
-}
-
-interface Bucket {
-  hits: number[]
-}
-
-const buckets = new Map<string, Bucket>()
-
-/** ล้าง bucket ที่หมดอายุ — เรียกทุกครั้งที่ตรวจ กันหน่วยความจำโตไม่จำกัด */
-function sweep(now: number, windowMs: number) {
-  for (const [key, bucket] of buckets) {
-    bucket.hits = bucket.hits.filter((at) => now - at < windowMs)
-    if (bucket.hits.length === 0) buckets.delete(key)
-  }
-}
-
-/**
- * Sliding window rate limit
- *
- * @param key      ตัวระบุผู้เรียก เช่น `login:203.0.113.5`
- * @param limit    จำนวนครั้งสูงสุดในหน้าต่าง
- * @param windowMs ความยาวหน้าต่างเป็นมิลลิวินาที
- */
-export function checkRateLimit(key: string, limit: number, windowMs: number): RateLimitResult {
-  const now = Date.now()
-  sweep(now, windowMs)
-
-  const bucket = buckets.get(key) ?? { hits: [] }
-  bucket.hits = bucket.hits.filter((at) => now - at < windowMs)
-
-  const oldest = bucket.hits[0] ?? now
-  const resetAt = new Date(oldest + windowMs)
-
-  if (bucket.hits.length >= limit) {
-    buckets.set(key, bucket)
-    return { allowed: false, remaining: 0, resetAt }
-  }
-
-  bucket.hits.push(now)
-  buckets.set(key, bucket)
-
-  return { allowed: true, remaining: limit - bucket.hits.length, resetAt }
-}
-
-/** ล้างประวัติของ key นั้น — เรียกเมื่อ login สำเร็จ */
-export function resetRateLimit(key: string): void {
-  buckets.delete(key)
-}
-
-/** ใช้ในเทสต์เท่านั้น */
-export function clearAllRateLimits(): void {
-  buckets.clear()
 }
 
 /** จำนวนครั้งที่ยอมให้ผิดต่อ IP ใน 15 นาที — หลวมกว่าระดับบัญชีเพราะ IP เดียวอาจมีหลายคนใช้ */

@@ -2,7 +2,7 @@ import "dotenv/config"
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 
-import { clearAllRateLimits } from "@/lib/auth"
+import { clearRateLimits } from "@/lib/auth"
 import type { GoogleProfile } from "@/lib/auth/providers/google"
 import { prisma } from "@/lib/db"
 import { GoogleLoginError, loginWithGoogle } from "@/server/services/auth.service"
@@ -95,7 +95,8 @@ beforeEach(async () => {
 
   // ด่านกันยิงถี่นับต่อ IP และ IP ของเทสต์เป็นค่าเดียวกันทุกเคส —
   // ไม่ล้างแล้วเคสท้าย ๆ จะแดงด้วย RATE_LIMIT ทั้งที่ตรรกะถูกต้อง
-  clearAllRateLimits()
+  await clearRateLimits("google:")
+  await clearRateLimits("login:")
 
   await prisma.userIdentity.deleteMany({
     where: { userId: { in: [activeUserId, inactiveUserId] } },
